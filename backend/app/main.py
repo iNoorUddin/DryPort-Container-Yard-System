@@ -3,9 +3,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import CORS_ORIGINS
-from app.routers import appointments, auth, containers, customs, gate_in, health, release, users
+from app.routers import (appointments, appointments_manage, auth, billing, containers, customs, gate_in, gate_out,
+                         health, lookups, release, users)
 
-app = FastAPI(title="Dry Port Container Yard API", version="0.3.0")
+app = FastAPI(title="Dry Port Container Yard API", version="0.4.0")
 
 # CORS: lets the Next.js app on http://localhost:3000 call this API.
 app.add_middleware(
@@ -24,3 +25,7 @@ app.include_router(customs.router)
 app.include_router(appointments.router)
 app.include_router(release.router)
 app.include_router(users.router)
+app.include_router(lookups.router)
+app.include_router(appointments_manage.router)
+app.include_router(billing.router)
+app.include_router(gate_out.router)

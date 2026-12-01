@@ -18,9 +18,9 @@ const BI: Partial<Record<Role, string>> = { ...BASE }
 /** What each staff role can do. The five belt plates use the artwork keys Y, G, D, B, A. */
 const CARDS: Partial<Record<Role, { name: string; desc: string; tag: string; items: string[]; ic: string }>> = {
   Y: { name: 'Yard Supervisor', desc: 'Confirm the suggested yard location, see the yard map and check what blocks a container.', tag: 'Placement', items: ['Yard map', 'Confirm placement', 'Release check'], ic: IC.Y },
-  G: { name: 'Gate Officer', desc: 'Record gate-in, book pickup appointments and check a container before it leaves.', tag: 'Gate-In', items: ['Gate-in', 'Appointments', 'Release check'], ic: IC.G },
+  G: { name: 'Gate Officer', desc: 'Record gate-in, book and change pickup appointments, and release containers at the gate.', tag: 'Gate-In', items: ['Gate-in', 'Appointments', 'Gate-out'], ic: IC.G },
   D: { name: 'Documentation Clerk', desc: 'Update customs status and keep the full clearance history.', tag: 'Customs', items: ['Pending, Cleared, On Hold', 'Clearance reference', 'History'], ic: IC.D },
-  B: { name: 'Billing Clerk', desc: 'Follows containers and reports. Invoices and payments come in a later version.', tag: 'Reports', items: ['Dashboard', 'Containers', 'Reports'], ic: IC.B },
+  B: { name: 'Billing Clerk', desc: 'Prices the storage stay, makes invoices and records payments. A container cannot leave until its invoice is paid.', tag: 'Billing', items: ['Storage charges', 'Invoices', 'Payments'], ic: IC.B },
   A: { name: 'Admin', desc: 'Sees every dashboard and report across the terminal.', tag: 'Reports', items: ['Dashboard', 'Yard map', 'Reports'], ic: IC.A },
 }
 const KEYS = (['Y', 'G', 'D', 'B', 'A'] as Role[]).filter((k) => BI[k])

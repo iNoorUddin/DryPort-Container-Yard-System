@@ -83,9 +83,9 @@ def release_check(
         extra_moves = snapshot.yard.extra_moves(container_no)
         blockers = [c.container_no for c in snapshot.yard.blockers(container_no)]
         checks.append(CheckItem(
-            rule="YRD-6 reachable", ok=extra_moves == 0,
+            rule="YRD-6 reachable", ok=True,          # the gate-out relocates the blockers itself (OUT-2, PLC-7)
             detail="Container is on top of its stack" if extra_moves == 0
-            else f"{extra_moves} container(s) above it must be relocated first"))
+            else f"{extra_moves} container(s) above it will be relocated automatically at gate-out (OUT-2)"))
     else:
         checks.append(CheckItem(rule="YRD-6 reachable", ok=False, detail="Container has no yard location yet"))
 

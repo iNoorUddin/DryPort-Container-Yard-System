@@ -2,13 +2,13 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { rnd } from '../lib/data'
-import { AppointmentResult } from '../lib/api'
+import { AppointmentRow } from '../lib/api'
 import { day, dwell } from '../lib/logic'
 import { actions, useStore } from '../lib/store'
 
 /** Right-hand drawer: container details and the gate ticket. */
 export function Drawers() {
-  const { drawer, C, bookings } = useStore()
+  const { drawer, C, appointments } = useStore()
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && actions.closeDrawer()
     addEventListener('keydown', k)
@@ -21,7 +21,7 @@ export function Drawers() {
         <button className="btn x" onClick={actions.closeDrawer}>Close</button>
         <div id="ovc" className={drawer.kind === 'detail' ? '' : 'md'}>
           {drawer.kind === 'detail' && C[drawer.i] && <Detail c={C[drawer.i]} />}
-          {drawer.kind === 'ticket' && bookings[drawer.i] && <Ticket b={bookings[drawer.i]} />}
+          {drawer.kind === 'ticket' && <TicketFor id={drawer.id} list={appointments} />}
         </div>
       </div>
     </div>,
@@ -50,13 +50,19 @@ function Detail({ c }: { c: ReturnType<typeof useStore>['C'][number] }) {
   )
 }
 
-function Ticket({ b }: { b: AppointmentResult }) {
+function TicketFor({ id, list }: { id: number; list: AppointmentRow[] }) {
+  const b = list.find((a) => a.appointment_id === id)
+  return b ? <Ticket b={b} /> : <p>Appointment not found.</p>
+}
+
+function Ticket({ b }: { b: AppointmentRow }) {
   const [bits] = useState(() => Array.from({ length: 49 }, () => (rnd() > 0.5 ? 1 : 0.1)))
   return (
     <div id="tick">
       <h3>Gate ticket</h3>
       <p><b>{b.container_no}</b></p>
       <p>{b.slot_date}, {b.start_time.slice(0, 5)} to {b.end_time.slice(0, 5)}</p>
+      <p>Truck {b.truck_number}, driver {b.driver_name}</p>
       <p>Ticket AP-{b.appointment_id}</p>
       <div className="qr">{bits.map((o, i) => <i key={i} style={{ opacity: o }} />)}</div>
       <button className="btn p x" onClick={() => print()}>Print ticket</button>

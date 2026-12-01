@@ -3,14 +3,15 @@ import { Container, CustomsStatus, P, Role, StayStatus, Zone, homeOf } from './d
 import * as server from './api'
 import { ApiError } from './api'
 
-export type Drawer = { kind: 'detail'; i: number } | { kind: 'ticket'; i: number } | null
+export type Drawer = { kind: 'detail'; i: number } | { kind: 'ticket'; id: number } | null
 export interface SessionUser { id: number; n: string; login: string; r: Role }
 
 /** Everything the terminal shows. The SERVER (database) is the source of truth: C is a cache of GET /containers. */
 export interface State {
   role: Role | null; user: SessionUser | null; next: string | null
   C: Container[]
-  bookings: server.AppointmentResult[]            // appointments booked in this browser session (our API has no list endpoint)
+  appointments: server.AppointmentRow[]            // GET /appointments
+  lookups: server.Lookups                          // GET /lookups: transport companies, drivers, bills of lading
   suggestions: Record<number, server.LocationInfo> // location suggested at gate-in, by stay_id (this session only)
   online: boolean
   toast: { msg: string; bad: boolean; k: number } | null
@@ -28,7 +29,7 @@ const readUser = (): SessionUser | null => {
 const saved = readUser()
 
 let state: State = {
-  role: saved?.r ?? null, user: saved, next: null, C: [], bookings: [], suggestions: {}, online: true, toast: null, drawer: null,
+  role: saved?.r ?? null, user: saved, next: null, C: [], appointments: [], lookups: { transport_companies: [], consignments: [] }, suggestions: {}, online: true, toast: null, drawer: null,
 }
 const subs = new Set<() => void>()
 const persist = () => { try { sessionStorage.setItem('sp', JSON.stringify({ user: state.user })) } catch { /* ignore */ } }
@@ -79,10 +80,11 @@ export async function refresh(): Promise<void> {
   try {
     const rows = await loadAll()
     if (!state.user) return
-    const sig = JSON.stringify(rows)
+    const [appts, lk] = await Promise.all([server.listAppointments().catch(() => null), server.lookups().catch(() => null)])
+    const sig = JSON.stringify([rows, appts, lk])
     if (sig === lastSync && state.online) return
     lastSync = sig
-    set({ C: rows.map(toContainer), online: true })
+    set({ C: rows.map(toContainer), appointments: appts ?? state.appointments, lookups: lk ?? state.lookups, online: true })
   } catch (e) {
     if (e instanceof ApiError && e.status === 0 && state.online) set({ online: false })
   }
@@ -128,6 +130,8 @@ export interface GateInForm {
   expected_pickup_date?: string
 }
 export interface CustomsForm { status: CustomsStatus; clearance_date?: string; clearance_ref_no?: string; reason?: string }
+export type AppointmentEditForm = Omit<AppointmentForm, 'stay_id'>
+export interface PaymentForm { amount: number; method: server.PaymentMethod; payment_date?: string; reference_no?: string }
 export interface AppointmentForm { stay_id: number; slot_date: string; start_time: string; transport_company_id: number; driver_id: number; truck_number: string }
 
 export const actions = {
@@ -143,7 +147,7 @@ export const actions = {
       const user: SessionUser = { id: r.user_id, n: r.full_name, login: r.login_name, r: role }
       lastSync = ''
       const to = nextFor(role)
-      set({ role, user, next: null, C: [], bookings: [], suggestions: {}, online: true })
+      set({ role, user, next: null, C: [], appointments: [], suggestions: {}, online: true })
       startSync()
       toast('Welcome, ' + user.n)
       return { to }
@@ -151,7 +155,7 @@ export const actions = {
   },
   signOut() {
     stopSync(); lastSync = ''
-    set({ role: null, user: null, C: [], bookings: [], suggestions: {}, drawer: null, online: true })
+    set({ role: null, user: null, C: [], appointments: [], suggestions: {}, drawer: null, online: true })
   },
   setNext(next: string | null) { set({ next }) },
   openDrawer(d: Drawer) { set({ drawer: d }) },
@@ -180,11 +184,33 @@ export const actions = {
       user_id: uid(), status: f.status, clearance_date: f.clearance_date || null, clearance_ref_no: f.clearance_ref_no?.trim() || null, reason: f.reason?.trim() || null,
     }), (x) => x.container_no + ': customs ' + x.current_status)
   },
-  /** POST /appointments. The result is also kept in this session's list (for the ticket). */
-  async bookAppointment(f: AppointmentForm): Promise<server.AppointmentResult | null> {
-    const r = await call(() => server.bookAppointment({ user_id: uid(), ...f }), (x) => 'Booked ' + x.container_no + ' at ' + x.start_time.slice(0, 5))
-    if (r) set({ bookings: [...state.bookings, r] })
-    return r
+  /** POST /appointments */
+  bookAppointment(f: AppointmentForm) {
+    return call(() => server.bookAppointment({ user_id: uid(), ...f }), (x) => 'Booked ' + x.container_no + ' at ' + x.start_time.slice(0, 5))
+  },
+  /** PUT /appointments/{id}: move or change an appointment (APT-7) */
+  editAppointment(id: number, f: AppointmentEditForm) {
+    return call(() => server.editAppointment(id, { user_id: uid(), ...f }), (x) => 'Appointment ' + x.appointment_id + ' updated')
+  },
+  /** POST /appointments/{id}/cancel */
+  cancelAppointment(id: number) {
+    return call(() => server.cancelAppointment(id, { user_id: uid() }), (x) => 'Appointment ' + x.appointment_id + ' cancelled')
+  },
+  /** Billing: GET /charges, GET /invoices, POST invoice, payment, cancel */
+  listCharges() { return call(() => server.listCharges(), undefined, false) },
+  listInvoices() { return call(() => server.listInvoices(), undefined, false) },
+  createInvoice(stayId: number) {
+    return call(() => server.createInvoice(stayId, { user_id: uid() }), (x) => 'Invoice ' + x.invoice_no + ' created', false)
+  },
+  addPayment(invoiceId: number, f: PaymentForm) {
+    return call(() => server.addPayment(invoiceId, { user_id: uid(), ...f }), (x) => 'Payment saved. Invoice ' + x.invoice_no + ' is ' + x.status, false)
+  },
+  cancelInvoice(invoiceId: number) {
+    return call(() => server.cancelInvoice(invoiceId, { user_id: uid() }), (x) => 'Invoice ' + x.invoice_no + ' cancelled', false)
+  },
+  /** POST /containers/{no}/gate-out (Gate Officer) */
+  gateOut(containerNo: string, truck: string) {
+    return call(() => server.gateOut(containerNo, { user_id: uid(), truck_number: truck.trim() }), (x) => x.message)
   },
   /** Admin: GET /users */
   listUsers() { return call(() => server.listUsers(uid()), undefined, false) },

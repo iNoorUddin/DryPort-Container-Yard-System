@@ -26,9 +26,10 @@ const rows: [string, string, string, string, string][] = [
   ['containers', 'Containers', 'Operations', 'AGYDB', 'Track inventory and movements'],
   ['gate-in', 'Gate-In', 'Gate', 'G', 'Check in trucks and cargo'],
   ['appointments', 'Appointments', 'Gate', 'G', 'Book a pickup slot for a truck'],
-  ['release-check', 'Release Check', 'Gate', 'AGY', 'Can this container leave? See every rule'],
+  ['release-check', 'Release', 'Gate', 'AGY', 'Check a container and release it at the gate'],
   ['placement', 'Placement', 'Yard', 'Y', 'Put every container in its place'],
   ['customs', 'Customs', 'Customs', 'D', 'Update customs status and clearance'],
+  ['billing', 'Billing', 'Billing', 'B', 'Storage charges, invoices and payments'],
   ['reports', 'Reports', 'Reports', 'AB', 'Turn terminal data into decisions'],
   ['users', 'Users', 'Admin', 'A', 'Add users, deactivate them and set passwords'],
   ['profile', 'Profile', 'Admin', 'AGYDB', 'Your terminal identity'],
@@ -64,15 +65,6 @@ export interface Container {
   rel?: number          // gate-out time (ms)
   consignee?: string    // customer name
 }
-
-/** Transport companies and their drivers, copied from database/seed.sql (our API has no list endpoint for them). */
-export const TRANSPORT: { id: number; name: string; drivers: { id: number; name: string }[] }[] = [
-  { id: 1, name: 'Karachi Freight Movers', drivers: [{ id: 1, name: 'Imran Shah' }, { id: 2, name: 'Farhan Qureshi' }] },
-  { id: 2, name: 'Indus Haulage', drivers: [{ id: 3, name: 'Tariq Mehmood' }, { id: 4, name: 'Asif Raza' }] },
-  { id: 3, name: 'Port Qasim Carriers', drivers: [{ id: 5, name: 'Nadeem Baloch' }, { id: 6, name: 'Shahid Khan' }] },
-  { id: 4, name: 'Sea-to-Road Logistics', drivers: [{ id: 7, name: 'Rashid Ali' }] },
-  { id: 5, name: 'Hub Transporters', drivers: [{ id: 8, name: 'Yasir Hussain' }] },
-]
 
 // Only used by the landing animation. No terminal data comes from here.
 let seed = 11

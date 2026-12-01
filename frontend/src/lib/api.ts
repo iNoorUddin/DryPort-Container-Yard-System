@@ -65,6 +65,40 @@ export interface UserCreateRequest { user_id: number; login_name: string; full_n
 export interface UserActiveRequest { user_id: number; is_active: boolean }
 export interface UserPasswordRequest { user_id: number; password: string }
 
+export interface DriverItem { driver_id: number; full_name: string }
+export interface TransportItem { transport_company_id: number; name: string; drivers: DriverItem[] }
+export interface ConsignmentItem { bill_of_lading_no: string; customer_name: string; vessel_name: string; voyage_no: string }
+export interface Lookups { transport_companies: TransportItem[]; consignments: ConsignmentItem[] }
+
+export interface AppointmentRow {
+  appointment_id: number; stay_id: number; container_no: string; slot_date: string; start_time: string; end_time: string; status: string
+  transport_company_id: number; transport_company_name: string; driver_id: number; driver_name: string
+  truck_number: string; trucks_booked: number; max_trucks: number
+}
+export interface AppointmentEditRequest { user_id: number; slot_date: string; start_time: string; transport_company_id: number; driver_id: number; truck_number: string }
+export interface AppointmentCancelRequest { user_id: number }
+
+export interface ChargeRow {
+  stay_id: number; container_no: string; customer_name: string; size_ft: number; cargo_type: string; gate_in_date: string
+  stay_days: number; free_days: number; chargeable_days: number; daily_rate: number | null; amount: number | null
+  invoice_id: number | null; invoice_no: string | null; invoice_status: string | null
+}
+export interface InvoiceRow {
+  invoice_id: number; invoice_no: string; stay_id: number; container_no: string; customer_name: string; invoice_date: string
+  chargeable_days: number; amount: number; paid_amount: number; remaining: number; status: string
+}
+export type PaymentMethod = 'cash' | 'bank_transfer' | 'cheque'
+export interface InvoiceCreateRequest { user_id: number }
+export interface InvoiceCancelRequest { user_id: number }
+export interface PaymentRequest { user_id: number; amount: number | string; method: PaymentMethod; payment_date?: string | null; reference_no?: string | null }
+
+export interface GateOutRequest { user_id: number; truck_number: string }
+export interface Relocation { container_no: string; from_slot: string; to_slot: string }
+export interface GateOutResult {
+  container_no: string; stay_id: number; stay_status: string; gate_out_at: string; truck_number: string; driver_name: string
+  invoice_no: string; appointment_id: number; extra_moves: number; relocations: Relocation[]; message: string
+}
+
 /* ------------------------------------------------------------------ errors */
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
@@ -81,7 +115,7 @@ const messageOf = (status: number, body: unknown): string => {
   return status === 401 ? 'Please sign in again.' : status === 403 ? 'You do not have access to that.' : 'Something went wrong (' + status + ').'
 }
 
-async function request<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown): Promise<T> {
+async function request<T>(path: string, method: 'GET' | 'POST' | 'PUT' = 'GET', body?: unknown): Promise<T> {
   let res: Response
   try {
     res = await fetch(API_URL + path, {
@@ -129,3 +163,24 @@ export const createUser = (body: UserCreateRequest) => request<UserRow>('/users'
 export const setUserActive = (id: number, body: UserActiveRequest) => request<UserRow>(`/users/${id}/active`, 'POST', body)
 /** POST /users/{id}/password (Admin): set a new password */
 export const setUserPassword = (id: number, body: UserPasswordRequest) => request<UserRow>(`/users/${id}/password`, 'POST', body)
+
+/** GET /lookups: transport companies with drivers, and existing bills of lading. Added by our billing and gate-out step. */
+export const lookups = () => request<Lookups>('/lookups')
+/** GET /appointments */
+export const listAppointments = () => request<AppointmentRow[]>('/appointments')
+/** PUT /appointments/{id} (Gate Officer): move to another slot, or change company, driver or truck */
+export const editAppointment = (id: number, body: AppointmentEditRequest) => request<AppointmentRow>(`/appointments/${id}`, 'PUT', body)
+/** POST /appointments/{id}/cancel (Gate Officer) */
+export const cancelAppointment = (id: number, body: AppointmentCancelRequest) => request<AppointmentRow>(`/appointments/${id}/cancel`, 'POST', body)
+/** GET /charges: storage charge so far of every container that is In Yard */
+export const listCharges = () => request<ChargeRow[]>('/charges')
+/** GET /invoices */
+export const listInvoices = () => request<InvoiceRow[]>('/invoices')
+/** POST /stays/{stay_id}/invoice (Billing Clerk) */
+export const createInvoice = (stayId: number, body: InvoiceCreateRequest) => request<InvoiceRow>(`/stays/${stayId}/invoice`, 'POST', body)
+/** POST /invoices/{id}/payments (Billing Clerk) */
+export const addPayment = (invoiceId: number, body: PaymentRequest) => request<InvoiceRow>(`/invoices/${invoiceId}/payments`, 'POST', body)
+/** POST /invoices/{id}/cancel (Billing Clerk) */
+export const cancelInvoice = (invoiceId: number, body: InvoiceCancelRequest) => request<InvoiceRow>(`/invoices/${invoiceId}/cancel`, 'POST', body)
+/** POST /containers/{container_no}/gate-out (Gate Officer) */
+export const gateOut = (containerNo: string, body: GateOutRequest) => request<GateOutResult>(`/containers/${encodeURIComponent(containerNo)}/gate-out`, 'POST', body)

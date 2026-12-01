@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { YARD_BLOCKS, CustomsStatus } from '../lib/data'
-import { ApiRole, CustomsResult, UserRow } from '../lib/api'
+import { ApiRole, CustomsResult, InvoiceRow, UserRow } from '../lib/api'
 import { dwell, perWeekday, stackAt, todayStr } from '../lib/logic'
 import { actions, toast, useStore } from '../lib/store'
 import { Bars, Pill, Table } from '../components/ui'
@@ -72,6 +72,8 @@ export function Customs() {
 export function Reports() {
   const { C } = useStore()
   const [tab, setTab] = useState(0)
+  const [inv, setInv] = useState<InvoiceRow[]>([])
+  useEffect(() => { if (tab === 2) void actions.listInvoices().then((r) => r && setInv(r)) }, [tab])
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
   const inn = perWeekday(C.map((c) => c.at)), out = perWeekday(C.filter((c) => c.rel).map((c) => c.rel as number))
   // Blockers: containers stacked above one that leaves earlier (each one is an extra move later).
@@ -86,7 +88,7 @@ export function Reports() {
   return (
     <>
       <div className="tabs" role="tablist">
-        {['Placement', 'Gate activity'].map((n, i) => (
+        {['Placement', 'Gate activity', 'Revenue'].map((n, i) => (
           <button key={n} role="tab" aria-selected={tab === i} className={tab === i ? 'on' : ''} onClick={() => setTab(i)}>{n}</button>
         ))}
       </div>
@@ -98,6 +100,15 @@ export function Reports() {
         </div>
       )}
       {tab === 1 && <Table head={['Day (this week)', 'In', 'Out']} rows={days.map((d, i) => [d, inn[i], out[i]])} />}
+      {tab === 2 && (() => {
+        const m = new Map<string, { n: number; paid: number; due: number }>()
+        inv.filter((i) => i.status !== 'Cancelled').forEach((i) => {
+          const k = i.invoice_date.slice(0, 7), v = m.get(k) ?? { n: 0, paid: 0, due: 0 }
+          m.set(k, { n: v.n + 1, paid: v.paid + i.paid_amount, due: v.due + i.remaining })
+        })
+        const fm = (n: number) => 'PKR ' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        return <Table head={['Month', 'Invoices', 'Paid', 'Still unpaid']} rows={[...m.entries()].sort().reverse().map(([k, v]) => [k, v.n, fm(v.paid), fm(v.due)])} />
+      })()}
     </>
   )
 }
